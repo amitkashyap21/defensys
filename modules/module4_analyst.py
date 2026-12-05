@@ -17,7 +17,9 @@ Scope & Capabilities:
 """
 
 from __future__ import annotations
+from dotenv import load_dotenv
 
+load_dotenv()
 import argparse
 from datetime import datetime, timezone
 import json
