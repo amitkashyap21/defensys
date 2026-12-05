@@ -11,12 +11,13 @@ import os
 import sys
 from typing import Any, Dict, List
 
-from modules import module1_system, module2_network, module3_remediation
+from modules import module1_system, module2_network, module3_remediation, module4_analyst
 from utils import logger
 
 DATA_DIR = "data"
 FINDINGS_FILE = os.path.join(DATA_DIR, "findings.json")
 HISTORY_FILE = os.path.join(DATA_DIR, "scan_history.json")
+REPORT_FILE = os.path.join(DATA_DIR, "report.json")
 
 SEVERITY_PENALTIES = {
     "CRITICAL": 25,
@@ -115,7 +116,7 @@ def update_scan_history(metadata: Dict[str, Any], summary: Dict[str, Any]) -> No
         json.dump(history, handle, indent=2)
 
 
-def run_full_audit(mock_insecure: bool = False) -> Dict[str, Any]:
+def run_full_audit(mock_insecure: bool = False, run_ai: bool = True) -> Dict[str, Any]:
     """Runs Module 1 and Module 2, writes data/findings.json, and prints report."""
     is_windows = os.name == "nt"
     if is_windows and not mock_insecure:
@@ -193,25 +194,43 @@ def run_full_audit(mock_insecure: bool = False) -> Dict[str, Any]:
 
     print("------------------------------------------------------------")
     update_scan_history(metadata, summary)
+    if run_ai:
+        report = module4_analyst.run_analysis(
+            payload=payload,
+            findings_path=FINDINGS_FILE,
+            output_path=REPORT_FILE,
+        )
+        if report is not None:
+            logger.success(f"Module 4 analysis report written to {REPORT_FILE}")
     return payload
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="DefenSys — Linux Security Auditing & Remediation CLI")
     parser.add_argument("--audit", action="store_true", help="Run Module 1 & 2 system and network audit")
+    parser.add_argument("--analyze", action="store_true", help="Run Module 4 AI risk analysis on existing findings")
     parser.add_argument("--remediate", action="store_true", help="Run Module 3 safe remediation engine")
     parser.add_argument("--mock-insecure", action="store_true", help="Run audit using simulated insecure host data")
     parser.add_argument("--dry-run", action="store_true", help="Simulate remediation scripts without modifying system")
     parser.add_argument("--yes", action="store_true", help="Auto-approve remediation prompts")
     args = parser.parse_args()
 
-    if not args.audit and not args.remediate:
+    if not args.audit and not args.remediate and not args.analyze:
         parser.print_help()
         sys.exit(0)
 
     payload = None
     if args.audit:
         payload = run_full_audit(mock_insecure=args.mock_insecure)
+
+    if args.analyze and not args.audit:
+        report = module4_analyst.run_analysis(
+            findings_path=FINDINGS_FILE,
+            output_path=REPORT_FILE,
+        )
+        if report is None:
+            sys.exit(1)
+        logger.success(f"Module 4 analysis report written to {REPORT_FILE}")
 
     if args.remediate:
         if payload is None:
